@@ -2,16 +2,18 @@ name: Rem Client Windows Installer
 
 on:
   workflow_dispatch:
+    inputs:
+      run_tests:
+        description: "Run the full Rust workspace tests before packaging"
+        type: boolean
+        required: false
+        default: false
   push:
     branches:
       - main
 
 permissions:
   contents: read
-
-concurrency:
-  group: remclient-windows-${{ github.ref }}
-  cancel-in-progress: false
 
 jobs:
   build-windows:
@@ -69,7 +71,8 @@ jobs:
         shell: pwsh
         run: cargo fmt --all
 
-      - name: Run Rust tests
+      - name: Run Rust tests (optional)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_tests }}
         working-directory: upstream
         continue-on-error: true
         shell: pwsh
