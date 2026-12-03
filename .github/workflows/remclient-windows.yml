@@ -46,7 +46,8 @@ jobs:
       - name: Set up Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Show build tool versions
+      - name: Show build tool versions and validate the workspace
+        working-directory: upstream
         shell: pwsh
         run: |
           rustc --version
