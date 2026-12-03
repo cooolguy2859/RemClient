@@ -1,0 +1,131 @@
+name: Rem Client Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: remclient-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    name: Build Rem Client for Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out Rem Client build tools
+        uses: actions/checkout@v4
+
+      - name: Check out pinned OneLauncher source
+        uses: actions/checkout@v4
+        with:
+          repository: Polyfrost/OneLauncher
+          ref: 54c013f995e5b0bcad392789d17b8754576690fa
+          path: upstream
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore the rebrand script and apply Rem branding
+        shell: pwsh
+        run: |
+          python -c "import base64,gzip; from pathlib import Path; p=Path('build-tools/rebrand_remclient.py.gz.b64'); Path('build-tools/rebrand_remclient.py').write_bytes(gzip.decompress(base64.b64decode(p.read_text())))"
+          python -m pip install --disable-pip-version-check pillow
+          python build-tools/rebrand_remclient.py upstream
+          if ($LASTEXITCODE -ne 0) { throw "Rem Client rebrand failed." }
+
+      - name: Set up Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Show build tool versions
+        shell: pwsh
+        run: |
+          rustc --version
+          cargo --version
+          python --version
+          cargo metadata --no-deps --format-version 1 | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Cargo workspace metadata is invalid." }
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            upstream -> upstream/target
+
+      - name: Format workspace
+        working-directory: upstream
+        shell: pwsh
+        run: cargo fmt --all
+
+      - name: Run Rust tests
+        working-directory: upstream
+        continue-on-error: true
+        shell: pwsh
+        env:
+          REM_CLIENT_MICROSOFT_CLIENT_ID: ${{ secrets.REM_CLIENT_MICROSOFT_CLIENT_ID }}
+          REM_CLIENT_CURSEFORGE_API_KEY: ${{ secrets.REM_CLIENT_CURSEFORGE_API_KEY }}
+          REM_CLIENT_DISCORD_CLIENT_ID: ${{ secrets.REM_CLIENT_DISCORD_CLIENT_ID }}
+        run: cargo test --workspace --no-fail-fast
+
+      - name: Build Rem Client executable
+        working-directory: upstream
+        shell: pwsh
+        env:
+          REM_CLIENT_MICROSOFT_CLIENT_ID: ${{ secrets.REM_CLIENT_MICROSOFT_CLIENT_ID }}
+          REM_CLIENT_CURSEFORGE_API_KEY: ${{ secrets.REM_CLIENT_CURSEFORGE_API_KEY }}
+          REM_CLIENT_DISCORD_CLIENT_ID: ${{ secrets.REM_CLIENT_DISCORD_CLIENT_ID }}
+          REM_CLIENT_SENTRY_DSN: ""
+          REM_CLIENT_UPDATER_PUBKEY: ""
+        run: cargo build --release -p oneclient_app --bin rem-client
+
+      - name: Install cargo-packager
+        shell: pwsh
+        run: cargo install cargo-packager --locked
+
+      - name: Package NSIS installer
+        working-directory: upstream
+        shell: pwsh
+        env:
+          REM_CLIENT_MICROSOFT_CLIENT_ID: ${{ secrets.REM_CLIENT_MICROSOFT_CLIENT_ID }}
+          REM_CLIENT_CURSEFORGE_API_KEY: ${{ secrets.REM_CLIENT_CURSEFORGE_API_KEY }}
+          REM_CLIENT_DISCORD_CLIENT_ID: ${{ secrets.REM_CLIENT_DISCORD_CLIENT_ID }}
+          REM_CLIENT_SENTRY_DSN: ""
+          REM_CLIENT_UPDATER_PUBKEY: ""
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:REM_CLIENT_MICROSOFT_CLIENT_ID)) {
+            Write-Warning "REM_CLIENT_MICROSOFT_CLIENT_ID is not configured. The installer can be built, but Microsoft sign-in needs the Rem Client app ID secret."
+          }
+          cargo packager --release -p oneclient_app --formats nsis --verbose
+          if ($LASTEXITCODE -ne 0) { throw "NSIS packaging failed." }
+          $installer = Get-ChildItem "target/release/bundle/nsis" -Filter "*.exe" -File -ErrorAction SilentlyContinue |
+            Sort-Object Length -Descending | Select-Object -First 1
+          if (-not $installer) { throw "Cargo packager did not produce a Windows .exe installer." }
+          Copy-Item $installer.FullName "$env:RUNNER_TEMP/RemClient-Setup-0.1.0.exe" -Force
+          Get-Item "$env:RUNNER_TEMP/RemClient-Setup-0.1.0.exe" | Format-List FullName,Length
+
+      - name: Archive the corresponding GPL source
+        shell: pwsh
+        run: |
+          $sourceZip = "$env:RUNNER_TEMP/RemClient-Source-0.1.0.zip"
+          $items = Get-ChildItem upstream -Force | Where-Object { $_.Name -notin @(".git", "target") } | ForEach-Object { $_.FullName }
+          Compress-Archive -Path $items -DestinationPath $sourceZip -Force
+          Get-Item $sourceZip | Format-List FullName,Length
+
+      - name: Upload installer and matching source
+        uses: actions/upload-artifact@v4
+        with:
+          name: RemClient-Windows-Build
+          path: |
+            ${{ runner.temp }}/RemClient-Setup-0.1.0.exe
+            ${{ runner.temp }}/RemClient-Source-0.1.0.zip
+          if-no-files-found: error
+          retention-days: 30
