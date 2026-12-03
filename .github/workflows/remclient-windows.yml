@@ -42,6 +42,8 @@ jobs:
           python -m pip install --disable-pip-version-check pillow
           python build-tools/rebrand_remclient.py upstream
           if ($LASTEXITCODE -ne 0) { throw "Rem Client rebrand failed." }
+          python build-tools/fix_rust_identifiers.py upstream
+          if ($LASTEXITCODE -ne 0) { throw "Rust identifier repair failed." }
 
       - name: Set up Rust stable
         uses: dtolnay/rust-toolchain@stable
