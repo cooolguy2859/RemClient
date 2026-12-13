@@ -1,0 +1,48 @@
+name: Build REM PvP Mod
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "mods/REM-PvP/**"
+      - ".github/workflows/rempvp-build.yml"
+  pull_request:
+    paths:
+      - "mods/REM-PvP/**"
+      - ".github/workflows/rempvp-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mods/REM-PvP
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.9.3"
+
+      - name: Build REM PvP
+        run: gradle build --no-daemon
+
+      - name: Upload REM PvP JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: REM-PvP-Fabric-1.21.11
+          path: mods/REM-PvP/build/libs/REM-PvP-1.0.0.jar
+          if-no-files-found: error
+          retention-days: 30
