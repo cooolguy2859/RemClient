@@ -4,11 +4,11 @@ Client-side Fabric utility mod for Minecraft Java 1.21.11.
 
 ## Features
 
-- Sound activity log with approximate direction and distance for sound events your client receives.
+- Sound activity log for footsteps, block-breaking/mining, and minecart sounds, with approximate direction and distance.
 - Block-breaking progress events from server updates.
 - Block-particle activity notifications.
 - Observable redstone mechanism block updates.
-- Nearby entity counts for arrows, wind charges, TNT minecarts, ordinary minecarts, and armor stands.
+- Nearby counts for ordinary rideable minecarts and armor stands.
 - Loaded-terrain anomaly scoring (an estimate, not proof that a structure is player-made).
 - A nearby escape-site suitability suggestion based on existing air space, cover, side protection, and water access.
 - Persistent custom waypoints.
