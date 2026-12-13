@@ -13,9 +13,8 @@ import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
 import net.minecraft.entity.decoration.ArmorStandEntity;
-import net.minecraft.entity.vehicle.AbstractMinecartEntity;
+import net.minecraft.entity.vehicle.MinecartEntity;
 import net.minecraft.item.Items;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
@@ -63,9 +62,6 @@ public final class RemPvPClient implements ClientModInitializer {
     private static long clientTicks;
     private static long lastParticleEvent;
     private static long lastTerrainAlert;
-    private static int arrowCount;
-    private static int windChargeCount;
-    private static int tntMinecartCount;
     private static int minecartCount;
     private static int armorStandCount;
     private static int terrainMarkerCount;
@@ -119,9 +115,7 @@ public final class RemPvPClient implements ClientModInitializer {
                     }))
                     .then(ClientCommandManager.literal("status").executes(context -> {
                         context.getSource().sendFeedback(Text.literal(
-                                "Arrows: " + arrowCount + " | Wind charges: " + windChargeCount
-                                        + " | TNT minecarts: " + tntMinecartCount
-                                        + " | Minecarts: " + minecartCount
+                                "Minecarts: " + minecartCount
                                         + " | Armor stands: " + armorStandCount));
                         context.getSource().sendFeedback(Text.literal(
                                 "Loaded-area terrain markers: " + terrainMarkerCount));
@@ -195,42 +189,23 @@ public final class RemPvPClient implements ClientModInitializer {
         List<Entity> nearby = client.world.getOtherEntities(
                 client.player, scanBox, entity -> !entity.isRemoved());
 
-        int arrows = 0;
-        int windCharges = 0;
-        int tntMinecarts = 0;
-        int minecarts = 0;
+        int carts = 0;
         int stands = 0;
-
         for (Entity entity : nearby) {
-            if (entity.getType() == EntityType.ARROW
-                    || entity.getType() == EntityType.SPECTRAL_ARROW) {
-                arrows++;
-            } else if (entity.getType() == EntityType.WIND_CHARGE) {
-                windCharges++;
-            }
-            if (entity.getType() == EntityType.TNT_MINECART) {
-                tntMinecarts++;
-            }
-            if (entity instanceof AbstractMinecartEntity) {
-                minecarts++;
+            if (entity instanceof MinecartEntity) {
+                carts++;
             }
             if (entity instanceof ArmorStandEntity) {
                 stands++;
             }
         }
 
-        boolean changed = arrows != arrowCount || windCharges != windChargeCount
-                || tntMinecarts != tntMinecartCount || minecarts != minecartCount
-                || stands != armorStandCount;
-
-        arrowCount = arrows;
-        windChargeCount = windCharges;
-        tntMinecartCount = tntMinecarts;
-        minecartCount = minecarts;
+        boolean changed = carts != minecartCount || stands != armorStandCount;
+        minecartCount = carts;
         armorStandCount = stands;
 
-        if (changed && (arrows + windCharges + tntMinecarts + minecarts + stands) > 0) {
-            addEvent("Nearby entities updated", client.player.getX(),
+        if (changed && carts + stands > 0) {
+            addEvent("Nearby utility entities updated", client.player.getX(),
                     client.player.getY(), client.player.getZ());
         }
     }
@@ -354,12 +329,6 @@ public final class RemPvPClient implements ClientModInitializer {
             label = "Block breaking sound";
         } else if (path.contains("hit") || path.contains("dig")) {
             label = "Block hit/mining sound";
-        } else if (path.contains("explode")) {
-            label = "Explosion sound";
-        } else if (path.contains("bow") || path.contains("arrow")) {
-            label = "Projectile sound";
-        } else if (path.contains("wind_charge")) {
-            label = "Wind charge sound";
         } else if (path.contains("minecart")) {
             label = "Minecart sound";
         }
@@ -526,9 +495,7 @@ public final class RemPvPClient implements ClientModInitializer {
 
         List<String> lines = new ArrayList<>();
         lines.add("REM PvP  |  ENVIRONMENT INTELLIGENCE");
-        lines.add("Arrows: " + arrowCount + "   Wind charges: " + windChargeCount);
-        lines.add("TNT minecarts: " + tntMinecartCount + "   Minecarts: " + minecartCount);
-        lines.add("Armor stands: " + armorStandCount);
+        lines.add("Minecarts: " + minecartCount + "   Armor stands: " + armorStandCount);
         lines.add("Terrain markers nearby: " + terrainMarkerCount);
 
         if (bestSite != null) {
